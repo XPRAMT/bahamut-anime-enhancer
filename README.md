@@ -18,7 +18,7 @@ An LSPosed module that fixes the brightness and volume gestures in the player of
 
 - Android 12 or later (API 31+).
 - LSPosed with libxposed API 102 support (tested with LSPosed 2.2.1).
-- Anime Crazy 1.19.x (tested with 1.19.7.2).
+- Anime Crazy 1.19.x (tested with 1.19.10).
 
 ## Install
 
