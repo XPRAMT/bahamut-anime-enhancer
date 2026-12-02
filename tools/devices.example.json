@@ -1,0 +1,18 @@
+{
+  "devices": [
+    {
+      "name": "phone",
+      "model": "MODEL_NAME",
+      "addresses": [
+        "192.0.2.10:5555"
+      ]
+    },
+    {
+      "name": "tablet",
+      "model": "TABLET_MODEL",
+      "addresses": [
+        "192.0.2.20:5555"
+      ]
+    }
+  ]
+}
