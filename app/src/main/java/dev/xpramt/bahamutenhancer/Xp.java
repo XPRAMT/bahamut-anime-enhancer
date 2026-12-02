@@ -50,6 +50,10 @@ final class Xp {
             this.args = args;
         }
 
+        Object getResult() {
+            return result;
+        }
+
         void setResult(Object value) {
             result = value;
             done = true;
@@ -81,13 +85,16 @@ final class Xp {
             param.result = null;
             param.done = false;
         }
-        if (!param.done) {
-            param.result = chain.proceed(param.args);
-        }
         try {
-            callback.after(param);
-        } catch (Throwable t) {
-            log("hook after failed in " + chain.getExecutable().getName() + ": " + Log.getStackTraceString(t));
+            if (!param.done) {
+                param.result = chain.proceed(param.args);
+            }
+        } finally {
+            try {
+                callback.after(param);
+            } catch (Throwable t) {
+                log("hook after failed in " + chain.getExecutable().getName() + ": " + Log.getStackTraceString(t));
+            }
         }
         return param.result;
     }
@@ -99,6 +106,33 @@ final class Xp {
             types[i] = (Class<?>) typesThenHook[i];
         }
         return hookMethod(findMethodExact(clazz, name, types), callback);
+    }
+
+    static Method findDeclaredMethod(Class<?> clazz, String name, Class<?>... types) {
+        if (clazz == null) {
+            return null;
+        }
+        try {
+            Method method = clazz.getDeclaredMethod(name, types);
+            method.setAccessible(true);
+            return method;
+        } catch (NoSuchMethodException ignored) {
+            return null;
+        }
+    }
+
+    static Method findMethodInAppHierarchy(Class<?> clazz, String name, Class<?>... types) {
+        for (Class<?> c = clazz; c != null && !isFrameworkClass(c); c = c.getSuperclass()) {
+            Method method = findDeclaredMethod(c, name, types);
+            if (method != null) {
+                return method;
+            }
+        }
+        return null;
+    }
+
+    static boolean isFrameworkClass(Class<?> clazz) {
+        return TargetResolver.isFrameworkClass(clazz);
     }
 
     static Method findMethodExact(Class<?> clazz, String name, Class<?>... types) {

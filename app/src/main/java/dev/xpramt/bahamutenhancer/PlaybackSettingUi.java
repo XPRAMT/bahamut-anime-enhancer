@@ -6,12 +6,11 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CompoundButton;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
-
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
 
 /**
  * Adds the module's settings to the player's own "播放設定" panel. Every row is built from views inflated
@@ -23,16 +22,18 @@ final class PlaybackSettingUi {
 
     private PlaybackSettingUi() { }
 
-    /** {@code root} is the panel fragment's root view (a ScrollView holding a ConstraintLayout). */
+    /** {@code root} is the panel's inflated ScrollView holding the native settings container. */
     static void inject(View root) {
-        Context context = root.getContext();
-        ViewGroup panel = findPanel(root);
-        if (panel == null || panel.findViewWithTag(BLOCK_TAG) != null) {
+        if (!(root instanceof ScrollView) || root.findViewWithTag(BLOCK_TAG) != null) {
             return;
         }
+        ScrollView scroll = (ScrollView) root;
+        if (scroll.getChildCount() != 1) {
+            return;
+        }
+        Context context = scroll.getContext();
         int layoutId = id(context, "layout", "player_playback_setting_layout");
-        int anchorId = id(context, "id", "ui_lock_summary");
-        if (layoutId == 0 || anchorId == 0) {
+        if (layoutId == 0) {
             Xp.log("settings panel layout not found; module rows not added");
             return;
         }
@@ -41,56 +42,38 @@ final class PlaybackSettingUi {
         LinearLayout block = new LinearLayout(context);
         block.setOrientation(LinearLayout.VERTICAL);
         block.setTag(BLOCK_TAG);
-        addSwitchRow(block, context, layoutId, density,
-                Labels.HIGH_PRECISION_TITLE, Labels.HIGH_PRECISION_SUMMARY,
-                ModulePreferences.loadHighPrecisionGesturesForHook(),
-                ModulePreferences.KEY_HIGH_PRECISION_GESTURES);
-        addSwitchRow(block, context, layoutId, density,
-                Labels.DOUBLE_TAP_TITLE, Labels.DOUBLE_TAP_SUMMARY,
-                ModulePreferences.loadDoubleTapPlayPauseForHook(),
-                ModulePreferences.KEY_DOUBLE_TAP_PLAY_PAUSE);
-        addSweepRow(block, context, layoutId, density);
-
         try {
-            panel.addView(block, constraintParams(panel, anchorId));
+            addSwitchRow(block, context, layoutId, density,
+                    Labels.HIGH_PRECISION_TITLE, Labels.HIGH_PRECISION_SUMMARY,
+                    ModulePreferences.loadHighPrecisionGesturesForHook(),
+                    ModulePreferences.KEY_HIGH_PRECISION_GESTURES);
+            addSwitchRow(block, context, layoutId, density,
+                    Labels.DOUBLE_TAP_TITLE, Labels.DOUBLE_TAP_SUMMARY,
+                    ModulePreferences.loadDoubleTapPlayPauseForHook(),
+                    ModulePreferences.KEY_DOUBLE_TAP_PLAY_PAUSE);
+            addSweepRow(block, context, layoutId, density);
+
+            View originalContent = scroll.getChildAt(0);
+            int padLeft = originalContent.getPaddingLeft();
+            int padTop = originalContent.getPaddingTop();
+            int padRight = originalContent.getPaddingRight();
+            int padBottom = originalContent.getPaddingBottom();
+            originalContent.setPadding(padLeft, padTop, padRight, 0);
+            block.setPadding(padLeft, 0, padRight, padBottom);
+
+            LinearLayout wrapper = new LinearLayout(context);
+            wrapper.setOrientation(LinearLayout.VERTICAL);
+            scroll.removeViewAt(0);
+            wrapper.addView(originalContent, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            wrapper.addView(block, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            scroll.addView(wrapper, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             Xp.log("module rows added to the playback settings panel");
         } catch (Throwable throwable) {
             Xp.log("adding module rows failed: " + throwable);
         }
-    }
-
-    private static ViewGroup findPanel(View root) {
-        if (root instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) root;
-            if (group.getClass().getName().endsWith("ConstraintLayout")) {
-                return group;
-            }
-            for (int i = 0; i < group.getChildCount(); i++) {
-                ViewGroup found = findPanel(group.getChildAt(i));
-                if (found != null) {
-                    return found;
-                }
-            }
-        }
-        return null;
-    }
-
-    /** ConstraintLayout belongs to the target app, so its LayoutParams are built by reflection. */
-    private static ViewGroup.LayoutParams constraintParams(ViewGroup panel, int anchorId) throws Exception {
-        Class<?> type = Class.forName(panel.getClass().getName() + "$LayoutParams", false,
-                panel.getClass().getClassLoader());
-        Constructor<?> constructor = type.getConstructor(int.class, int.class);
-        ViewGroup.LayoutParams params = (ViewGroup.LayoutParams) constructor.newInstance(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        setInt(type, params, "topToBottom", anchorId);
-        setInt(type, params, "startToStart", 0);
-        setInt(type, params, "endToEnd", 0);
-        return params;
-    }
-
-    private static void setInt(Class<?> type, Object target, String name, int value) throws Exception {
-        Field field = type.getField(name);
-        field.setInt(target, value);
     }
 
     /** A fresh copy of the panel's layout, used only as a source of styled views. */
@@ -99,9 +82,18 @@ final class PlaybackSettingUi {
     }
 
     private static <T extends View> T take(View template, String name) {
+        int viewId = id(template.getContext(), "id", name);
+        if (viewId == 0) {
+            throw new IllegalStateException("template view id not found: " + name);
+        }
         @SuppressWarnings("unchecked")
-        T view = (T) template.findViewById(id(template.getContext(), "id", name));
+        T view = (T) template.findViewById(viewId);
+        if (view == null || !(view.getParent() instanceof ViewGroup)) {
+            throw new IllegalStateException("template view missing from layout: " + name);
+        }
         ((ViewGroup) view.getParent()).removeView(view);
+        // Clear the cloned ID so native ViewBinding.bind(scroll) only resolves original panel views.
+        view.setId(View.NO_ID);
         return view;
     }
 
