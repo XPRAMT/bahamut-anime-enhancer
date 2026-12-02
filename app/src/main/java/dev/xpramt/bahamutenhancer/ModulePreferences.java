@@ -14,9 +14,11 @@ final class ModulePreferences {
     static final String KEY_SWEEP_PERCENT = "sweep_percent";
     static final String KEY_HIGH_PRECISION_GESTURES = "high_precision_gestures";
     static final String KEY_DOUBLE_TAP_PLAY_PAUSE = "double_tap_play_pause";
+    static final String KEY_ENHANCED_SPEED_MENU = "enhanced_speed_menu";
     static final int DEFAULT_SWEEP_PERCENT = 80;
     static final boolean DEFAULT_HIGH_PRECISION_GESTURES = false;
     static final boolean DEFAULT_DOUBLE_TAP_PLAY_PAUSE = true;
+    static final boolean DEFAULT_ENHANCED_SPEED_MENU = true;
 
     private static volatile SharedPreferences prefs;
 
@@ -83,6 +85,16 @@ final class ModulePreferences {
                     : current.getBoolean(KEY_DOUBLE_TAP_PLAY_PAUSE, DEFAULT_DOUBLE_TAP_PLAY_PAUSE);
         } catch (RuntimeException ignored) {
             return DEFAULT_DOUBLE_TAP_PLAY_PAUSE;
+        }
+    }
+
+    static boolean loadEnhancedSpeedMenuForHook() {
+        SharedPreferences current = prefs();
+        try {
+            return current == null ? DEFAULT_ENHANCED_SPEED_MENU
+                    : current.getBoolean(KEY_ENHANCED_SPEED_MENU, DEFAULT_ENHANCED_SPEED_MENU);
+        } catch (RuntimeException ignored) {
+            return DEFAULT_ENHANCED_SPEED_MENU;
         }
     }
 

@@ -18,8 +18,13 @@ import android.widget.SeekBar;
 import org.junit.Test;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public final class TargetResolverTest {
     @Test
@@ -100,6 +105,162 @@ public final class TargetResolverTest {
         assertFalse(TargetResolver.matchesAnyField(null, holder.first, fields));
         assertFalse(TargetResolver.isOwnedHandler(null, new Object()));
         assertFalse(TargetResolver.isOwnedHandler(holder, null));
+    }
+
+    @Test
+    public void findsSingleArgMethodAndRejectsAmbiguousOverloads() throws Exception {
+        Method setContent = TargetResolver.findSingleArgMethod(FakeComposeHost.class, "setContent");
+        assertNotNull(setContent);
+        assertEquals("setContent", setContent.getName());
+        assertEquals(FakeObfFn2.class, setContent.getParameterTypes()[0]);
+
+        Method overridden = TargetResolver.findSingleArgMethod(FakeComposeChild.class, "setContent");
+        assertNotNull(overridden);
+        assertEquals(FakeComposeChild.class, overridden.getDeclaringClass());
+
+        assertNull(TargetResolver.findSingleArgMethod(FakeComposeHost.class, "overloaded"));
+        assertNull(TargetResolver.findSingleArgMethod(FakeComposeHost.class, "missing"));
+        assertNull(TargetResolver.findSingleArgMethod(null, "setContent"));
+    }
+
+    @Test
+    public void findsUniqueTempSpeedMethodOnController() {
+        Method m = TargetResolver.findTempSpeedMethod(ObfE00WithTempSpeed.class);
+        assertNotNull(m);
+        assertEquals("n0", m.getName());
+
+        assertNull(TargetResolver.findTempSpeedMethod(ObfIy6.class));
+        assertNull(TargetResolver.findTempSpeedMethod(AmbiguousTempSpeedController.class));
+        assertNull(TargetResolver.findTempSpeedMethod(null));
+    }
+
+    @Test
+    public void extractsSpeedDrawerPayloadStructurallyAndInvokesCallback() throws Exception {
+        final FakeOption[] pickedHolder = new FakeOption[1];
+        FakeObfFn1 callback = item -> {
+            pickedHolder[0] = (FakeOption) item;
+            return null;
+        };
+        ArrayList<FakeOption> options = new ArrayList<>(Arrays.asList(
+                new FakeOption(2.0f, "2x", false),
+                new FakeOption(1.5f, "1.5x", true),
+                new FakeOption(1.0f, "1x", false)
+        ));
+        ArrayList<Object> unrelatedList = new ArrayList<>(Collections.singletonList("scope"));
+        FakeInnerLambda inner = new FakeInnerLambda(options, callback, 24, 0);
+        FakeComposableWrapper wrapper = new FakeComposableWrapper(inner, unrelatedList);
+
+        TargetResolver.SpeedDrawerPayload payload = TargetResolver.extractSpeedDrawerPayload(wrapper);
+        assertNotNull(payload);
+        assertEquals(1.5f, payload.findSelectedSpeedOrNaN(), 0.0001f);
+
+        payload.invokePicked(3.5f, "3.5x");
+        assertNotNull(pickedHolder[0]);
+        assertEquals(3.5f, pickedHolder[0].a, 0.0001f);
+        assertEquals("3.5x", pickedHolder[0].b);
+        assertTrue(pickedHolder[0].c);
+
+        ArrayList<FakeOption> noneSelected = new ArrayList<>(Collections.singletonList(
+                new FakeOption(1.0f, "1x", false)
+        ));
+        TargetResolver.SpeedDrawerPayload nonePayload = TargetResolver.extractSpeedDrawerPayload(
+                new FakeInnerLambda(noneSelected, callback, 0, 0));
+        assertNotNull(nonePayload);
+        assertTrue(Float.isNaN(nonePayload.findSelectedSpeedOrNaN()));
+        assertNull(TargetResolver.extractSpeedDrawerPayload(new Object()));
+        assertNull(TargetResolver.extractSpeedDrawerPayload(null));
+    }
+
+    @Test
+    public void findsFieldInstanceOfKnownControllerClasses() {
+        ObfJe7 controller = new ObfJe7(null);
+        FakePortraitListener listener = new FakePortraitListener(controller);
+        Set<Class<?>> controllers = new HashSet<>(Collections.singletonList(ObfJe7.class));
+
+        assertSame(controller, TargetResolver.findFieldInstanceOf(listener, controllers));
+        assertNull(TargetResolver.findFieldInstanceOf(new PojoHolder(), controllers));
+        assertNull(TargetResolver.findFieldInstanceOf(null, controllers));
+    }
+
+    private interface FakeObfFn2 { }
+
+    private interface FakeObfFn1 {
+        Object a(Object arg);
+    }
+
+    private static class FakeComposeHost {
+        @SuppressWarnings("unused")
+        void setContent(FakeObfFn2 fn) { }
+        @SuppressWarnings("unused")
+        void overloaded(String a) { }
+        @SuppressWarnings("unused")
+        void overloaded(Integer b) { }
+    }
+
+    private static final class FakeComposeChild extends FakeComposeHost {
+        @Override
+        void setContent(FakeObfFn2 fn) { }
+    }
+
+    private static final class FakeOption {
+        final float a;
+        final String b;
+        final boolean c;
+
+        FakeOption(float a, String b, boolean c) {
+            this.a = a;
+            this.b = b;
+            this.c = c;
+        }
+    }
+
+    private static final class FakeInnerLambda {
+        @SuppressWarnings("unused") final ArrayList<FakeOption> e;
+        @SuppressWarnings("unused") final FakeObfFn1 H;
+        @SuppressWarnings("unused") final int I;
+        @SuppressWarnings("unused") final int c;
+
+        FakeInnerLambda(ArrayList<FakeOption> e, FakeObfFn1 H, int I, int c) {
+            this.e = e;
+            this.H = H;
+            this.I = I;
+            this.c = c;
+        }
+    }
+
+    private static final class FakeComposableWrapper {
+        @SuppressWarnings("unused") final Object H;
+        @SuppressWarnings("unused") final ArrayList<Object> J;
+
+        FakeComposableWrapper(Object H, ArrayList<Object> J) {
+            this.H = H;
+            this.J = J;
+        }
+    }
+
+    private static final class FakePortraitListener implements View.OnClickListener {
+        @SuppressWarnings("unused") final ObfJe7 owner;
+
+        FakePortraitListener(ObfJe7 owner) {
+            this.owner = owner;
+        }
+
+        @Override
+        public void onClick(View v) { }
+    }
+
+    private static final class ObfE00WithTempSpeed extends ObfTo0 {
+        ObfE00WithTempSpeed(Context context) { super(context); }
+        @SuppressWarnings("unused")
+        void n0(float speed, boolean persist) { }
+    }
+
+    private static final class AmbiguousTempSpeedController extends ObfTo0 {
+        AmbiguousTempSpeedController(Context context) { super(context); }
+        @SuppressWarnings("unused")
+        void first(float a, boolean b) { }
+        @SuppressWarnings("unused")
+        void second(float a, boolean b) { }
     }
 
     private static final class PojoHolder {

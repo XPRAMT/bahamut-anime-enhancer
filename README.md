@@ -9,6 +9,7 @@ An LSPosed module that fixes the brightness and volume gestures in the player of
 - Swipe up or down on the left half for brightness and on the right half for volume. The change follows the finger's absolute travel instead of the number of touch events, so it is smooth and predictable.
 - Optional: turn off long-press 2x speed so vertical swipes take over directly.
 - Optional: double tap toggles play and pause.
+- Optional (on by default): enhanced speed menu replaces the right-side speed drawer in fullscreen/party modes with an Animad-styled 20-stop (0.1x–10x) vertical slider, expands the portrait bottom-sheet speed list to 20 stops, and resets playback speed to 1x when switching episodes.
 - Adjustable swipe range: how much of the screen height covers 0–100%.
 - The top and bottom 10% of the screen are ignored, so swipes from the edges do not trigger anything.
 - Settings appear in the player's Playback settings panel in the app's own style, and are stored with the app's own data. The module's own screen only explains how to use it.

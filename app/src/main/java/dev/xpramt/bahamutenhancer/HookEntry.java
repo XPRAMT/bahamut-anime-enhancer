@@ -40,6 +40,7 @@ public final class HookEntry extends XposedModule {
     private static final String DEFAULT_PREFS_NAME = TARGET_PACKAGE + "_preferences";
     private static final String NATIVE_GESTURE_PREF_KEY = "prefs_enable_volume_brightness_gesture";
     private static final String PLAYBACK_SETTING_LAYOUT_NAME = "player_playback_setting_layout";
+    private static final String CUSTOM_LIST_BOTTOM_SHEET_LAYOUT_NAME = "layout_custom_list_bottom_sheet";
     private static final String DANMAKU_VIEW_CLASS =
             "tw.com.gamer.android.animad.player.danmaku.AnimadDanmakuView";
     private static final String[] VIDEO_VIEWS = {
@@ -69,6 +70,7 @@ public final class HookEntry extends XposedModule {
     private volatile boolean frameworkHooksInstalled;
     private volatile boolean danmakuProbeHooked;
     private volatile int playbackSettingLayoutId;
+    private volatile int customListBottomSheetLayoutId;
 
     @Override
     public void onModuleLoaded(ModuleLoadedParam param) {
@@ -86,6 +88,7 @@ public final class HookEntry extends XposedModule {
 
     @Override
     public boolean onHotReloading(HotReloadingParam param) {
+        SpeedMenuHook.onHotReloading();
         List<ClassLoader> loaders;
         synchronized (hooked) {
             loaders = new ArrayList<>(hooked);
@@ -116,6 +119,7 @@ public final class HookEntry extends XposedModule {
     private void installHooks(ClassLoader classLoader) {
         hooked.add(classLoader);
         installFrameworkHooks();
+        SpeedMenuHook.installComposeHook(classLoader);
         hookDanmakuProbe(classLoader);
         for (String videoViewName : VIDEO_VIEWS) {
             hookViaVideoView(videoViewName, classLoader);
@@ -132,6 +136,13 @@ public final class HookEntry extends XposedModule {
                         @Override
                         protected void after(Xp.Param param) {
                             handleLayoutInflate(param);
+                        }
+                    });
+            Xp.findAndHookMethod(View.class, "setOnClickListener",
+                    View.OnClickListener.class, new Xp.MethodHook() {
+                        @Override
+                        protected void after(Xp.Param param) {
+                            SpeedMenuHook.onViewClickListenerSet(param);
                         }
                     });
             Xp.findAndHookMethod(Handler.class, "postDelayed",
@@ -196,23 +207,45 @@ public final class HookEntry extends XposedModule {
         if (resId == 0) {
             return;
         }
-        int targetId = playbackSettingLayoutId;
-        if (targetId == 0 && param.thisObject instanceof LayoutInflater) {
+        int targetSettingId = playbackSettingLayoutId;
+        int targetSheetId = customListBottomSheetLayoutId;
+        if ((targetSettingId == 0 || targetSheetId == 0)
+                && param.thisObject instanceof LayoutInflater) {
             Context ctx = ((LayoutInflater) param.thisObject).getContext();
             if (ctx != null && TARGET_PACKAGE.equals(ctx.getPackageName())) {
-                targetId = ctx.getResources().getIdentifier(
-                        PLAYBACK_SETTING_LAYOUT_NAME, "layout", TARGET_PACKAGE);
-                if (targetId != 0) {
-                    playbackSettingLayoutId = targetId;
+                if (targetSettingId == 0) {
+                    targetSettingId = ctx.getResources().getIdentifier(
+                            PLAYBACK_SETTING_LAYOUT_NAME, "layout", TARGET_PACKAGE);
+                    if (targetSettingId != 0) {
+                        playbackSettingLayoutId = targetSettingId;
+                    }
+                }
+                if (targetSheetId == 0) {
+                    targetSheetId = ctx.getResources().getIdentifier(
+                            CUSTOM_LIST_BOTTOM_SHEET_LAYOUT_NAME, "layout", TARGET_PACKAGE);
+                    if (targetSheetId != 0) {
+                        customListBottomSheetLayoutId = targetSheetId;
+                    }
                 }
             }
         }
-        if (targetId != 0 && resId == targetId) {
-            IN_TEMPLATE_INFLATE.set(Boolean.TRUE);
-            try {
-                PlaybackSettingUi.inject((View) param.getResult());
-            } finally {
+        if (targetSettingId != 0 && resId == targetSettingId) {
+            runInTemplateInflate(() -> PlaybackSettingUi.inject((View) param.getResult()));
+        } else if (targetSheetId != 0 && resId == targetSheetId) {
+            SpeedMenuHook.onBottomSheetInflated((View) param.getResult());
+        }
+    }
+
+    static void runInTemplateInflate(Runnable action) {
+        Boolean previous = IN_TEMPLATE_INFLATE.get();
+        IN_TEMPLATE_INFLATE.set(Boolean.TRUE);
+        try {
+            action.run();
+        } finally {
+            if (previous == null) {
                 IN_TEMPLATE_INFLATE.remove();
+            } else {
+                IN_TEMPLATE_INFLATE.set(previous);
             }
         }
     }
@@ -335,6 +368,7 @@ public final class HookEntry extends XposedModule {
             });
         }
         log("Hooked controller " + controller.getName() + " via " + videoViewName);
+        SpeedMenuHook.hookControllerSpeed(controller);
     }
 
     private void hookGestureListener(Class<?> gestureListener) {

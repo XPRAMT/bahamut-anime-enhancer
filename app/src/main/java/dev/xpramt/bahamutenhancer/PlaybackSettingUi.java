@@ -51,6 +51,10 @@ final class PlaybackSettingUi {
                     Labels.DOUBLE_TAP_TITLE, Labels.DOUBLE_TAP_SUMMARY,
                     ModulePreferences.loadDoubleTapPlayPauseForHook(),
                     ModulePreferences.KEY_DOUBLE_TAP_PLAY_PAUSE);
+            addSwitchRow(block, context, layoutId, density,
+                    Labels.ENHANCED_SPEED_TITLE, Labels.ENHANCED_SPEED_SUMMARY,
+                    ModulePreferences.loadEnhancedSpeedMenuForHook(),
+                    ModulePreferences.KEY_ENHANCED_SPEED_MENU);
             addSweepRow(block, context, layoutId, density);
 
             View originalContent = scroll.getChildAt(0);
